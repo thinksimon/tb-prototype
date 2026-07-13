@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#003e4c">
+  <title>Tropic Breeze booking prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600;1,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to booking content</a>
+
+  <div class="prototype-strip">
+    <div class="prototype-strip__inner">
+      <span><strong>Client prototype</strong> — example availability and prices</span>
+      <button class="prototype-menu-button" type="button" aria-expanded="false" aria-controls="prototype-menu">Jump to a screen</button>
+    </div>
+    <nav class="prototype-menu" id="prototype-menu" aria-label="Prototype screens" hidden>
+      <button type="button" data-jump="search">General search</button>
+      <button type="button" data-jump="hotel-search">Hotel-page search</button>
+      <button type="button" data-jump="results">Catalogue results</button>
+      <button type="button" data-jump="options">Package options</button>
+      <button type="button" data-jump="account">Account</button>
+      <button type="button" data-jump="travellers">Travellers</button>
+      <button type="button" data-jump="passport">Passport details</button>
+      <button type="button" data-jump="payment">Payment</button>
+      <button type="button" data-jump="confirmation">Confirmation</button>
+      <button type="button" data-jump="recovery">Recovery states</button>
+    </nav>
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="#search" aria-label="Tropic Breeze prototype home">TROPIC <span>Breeze</span></a>
+    <button class="site-menu-button" type="button" aria-expanded="false" aria-controls="site-navigation">Menu</button>
+    <nav class="site-navigation" id="site-navigation" aria-label="Primary navigation">
+      <a href="#search">Destinations</a>
+      <a href="#search">Holiday Types</a>
+      <a href="#search">Travel Blog</a>
+      <a href="#search">Offers</a>
+      <a href="#search">About Us</a>
+    </nav>
+    <a class="header-help" href="tel:01752880880">Need help? 01752 880 880</a>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div id="app" aria-live="polite"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <a class="brand brand--footer" href="#search">TROPIC <span>Breeze</span></a>
+      <p>Handpicked Caribbean and Indian Ocean holidays.</p>
+    </div>
+    <div>
+      <strong>Speak to a travel specialist</strong>
+      <a href="tel:01752880880">01752 880 880</a>
+      <span>Monday to Friday, 9am–5pm</span>
+    </div>
+    <div>
+      <strong>Prototype notice</strong>
+      <span>No booking or payment will be submitted.</span>
+      <span>Commercial values are illustrative.</span>
+    </div>
+  </footer>
+
+  <template id="summary-template">
+    <aside class="holiday-summary" aria-label="Your holiday summary">
+      <h2>Your holiday</h2>
+      <dl>
+        <div><dt>Hotel</dt><dd data-summary="hotel"></dd></div>
+        <div><dt>Dates</dt><dd>20 Dec 2026 – 3 Jan 2027</dd></div>
+        <div><dt>Travellers</dt><dd>2 adults</dd></div>
+        <div><dt>Flights</dt><dd data-summary="flight"></dd></div>
+        <div><dt>Room</dt><dd data-summary="room"></dd></div>
+      </dl>
+      <div class="price-lines">
+        <div><span>Accommodation</span><strong data-summary="accommodation">£3,043</strong></div>
+        <div><span>Flights &amp; taxes</span><strong data-summary="flight-price">£850</strong></div>
+        <div><span>Transfers</span><strong>£184</strong></div>
+        <div class="price-lines__total"><span>Total</span><strong data-summary="total">£4,077</strong></div>
+      </div>
+      <p class="small-copy">The final price and deposit are confirmed when a TMS quote is created.</p>
+    </aside>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
