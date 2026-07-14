@@ -1,587 +1,372 @@
-const mock = {
-  search: {
-    destination: "Anguilla",
-    airport: "London Gatwick",
-    depart: "2026-12-20",
-    duration: "14",
-    guests: "2 adults · 1 room"
-  },
-  hotels: [
-    {
-      id: "cap-juluca",
-      name: "Cap Juluca, A Belmond Hotel",
-      resort: "Maundays Bay",
-      rating: "5 star",
-      room: "Twin or Double",
-      board: "All Inclusive",
-      airline: "British Airways",
-      route: "Direct from LGW",
-      total: 4077,
-      status: "Available"
-    },
-    {
-      id: "malliouhana",
-      name: "Malliouhana",
-      resort: "Meads Bay",
-      rating: "5 star",
-      room: "Garden View Deluxe",
-      board: "Breakfast",
-      airline: "Virgin Atlantic",
-      route: "Direct from LHR",
-      total: 4360,
-      status: "Available"
-    },
-    {
-      id: "zemi",
-      name: "Zemi Beach House",
-      resort: "Shoal Bay East",
-      rating: "5 star",
-      room: "Superior Room",
-      board: "Breakfast",
-      airline: "British Airways",
-      route: "1 stop via Antigua",
-      total: 4690,
-      status: "On request"
-    }
-  ],
-  flightOptions: [
-    {
-      id: "direct",
-      label: "Recommended · Included",
-      airline: "British Airways",
-      outbound: "LGW 09:40 → AXA 14:05",
-      inbound: "AXA 16:20 → LGW 07:15 +1",
-      detail: "Economy · 1 checked bag per person",
-      price: 850,
-      supplement: 0
-    },
-    {
-      id: "one-stop",
-      label: "1 stop · +£240",
-      airline: "British Airways",
-      outbound: "LGW 10:25 → MIA 15:10 → AXA 18:20",
-      inbound: "AXA 12:50 → MIA 15:55 → LHR 06:50 +1",
-      detail: "Economy · 1 checked bag per person",
-      price: 1090,
-      supplement: 240
-    }
-  ],
-  roomOptions: [
-    { id: "twin", name: "Twin or Double Room", detail: "All Inclusive · Sleeps 2", supplement: 0 },
-    { id: "ocean", name: "Ocean View Premium Room", detail: "All Inclusive · Balcony · Sleeps 2", supplement: 372 },
-    { id: "beachfront", name: "Beachfront Junior Suite", detail: "All Inclusive · Terrace · Sleeps 3", supplement: 940 }
-  ],
-  extras: [
-    { id: "transfer", name: "Private return airport transfers", detail: "Meet & greet · Both directions", price: 184, selected: true },
-    { id: "none", name: "No transfers", detail: "Arrange your own travel", price: 0, selected: false }
-  ]
-};
-
 const state = {
-  screen: "search",
-  entry: "general",
-  selectedHotel: mock.hotels[0],
-  selectedFlight: mock.flightOptions[0],
-  selectedRoom: mock.roomOptions[0],
-  selectedExtra: mock.extras[0],
-  accountMode: "new",
-  paymentType: "deposit"
+  hotel: "Cap Juluca, A Belmond Hotel",
+  flight: "recommended",
+  room: "twin",
+  transfer: true,
+  guestsOpen: false,
+  children: 0,
+  account: "new",
+  payment: "custom",
+  customAmount: 750,
+  quoteState: "changed",
+  prototypeMenuOpen: false
 };
 
 const app = document.querySelector("#app");
-const prototypeMenu = document.querySelector("#prototype-menu");
-const prototypeMenuButton = document.querySelector(".prototype-menu-button");
-const siteMenuButton = document.querySelector(".site-menu-button");
-const siteNavigation = document.querySelector(".site-navigation");
+const headerMount = document.querySelector("#site-header");
+const footerMount = document.querySelector("#site-footer");
+const prototypeNavMount = document.querySelector("#prototype-nav");
 
-const money = value => new Intl.NumberFormat("en-GB", {
-  style: "currency",
-  currency: "GBP",
-  maximumFractionDigits: 0
-}).format(value);
+const routesWithProgress = new Set(["hotel", "account", "travellers", "review", "quote-states", "passport", "payment"]);
+const totals = { base: 4077, room: { twin: 0, ocean: 372, beachfront: 940 }, flight: { recommended: 0, stop: 240 } };
 
-function totalPrice() {
-  return accommodationPrice() + state.selectedFlight.price + state.selectedRoom.supplement + state.selectedExtra.price;
+const money = value => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(value);
+const currentTotal = () => totals.base + totals.room[state.room] + totals.flight[state.flight] - (state.transfer ? 0 : 184);
+
+const prototypeRoutes = [
+  ["Content and search", [["TB01 · Home","search"],["TB01A · Country","country"],["TB01B · Destination","destination"],["TB01C · Hotel — no search context","hotel-page"],["TB02 · Catalogue results","results"],["TB03 · Hotel from search results","hotel"],["TB03 · Package options","configure"]]],
+  ["Customer and quote", [["TB04 · Account choice","account"],["TB05 · Traveller details","travellers"],["Pre-quote review","review"],["Quote response states","quote-states"],["TB06 · Passport details","passport"]]],
+  ["Payment and confirmation", [["TB07 · Payment","payment"],["Payment received — confirming","pending"],["TB08 · Confirmation","confirmation"]]]
+];
+
+function prototypeNavigator(currentRoute) {
+  prototypeNavMount.innerHTML = `<div class="prototype-navigator ${state.prototypeMenuOpen ? "open" : ""}">
+    <button class="prototype-navigator__toggle" type="button" data-prototype-toggle aria-expanded="${state.prototypeMenuOpen}" aria-controls="prototype-route-list"><span>☰</span> Prototype screens</button>
+    <div class="prototype-navigator__panel" id="prototype-route-list" ${state.prototypeMenuOpen ? "" : "hidden"}>
+      <div class="prototype-navigator__heading"><b>Navigate prototype</b><button type="button" data-prototype-toggle aria-label="Close screen navigator">×</button></div>
+      ${prototypeRoutes.map(([group, routes]) => `<section><h2>${group}</h2>${routes.map(([label, route]) => `<a class="${currentRoute === route ? "current" : ""}" href="#${route}" data-prototype-route>${label}</a>`).join("")}</section>`).join("")}
+    </div>
+  </div>`;
 }
 
-function accommodationPrice() {
-  return state.selectedHotel.total - mock.flightOptions[0].price - mock.extras[0].price;
+function header(progress = "") {
+  const steps = ["Options", "Travellers", "Passport", "Payment"];
+  const active = steps.indexOf(progress);
+  headerMount.innerHTML = `
+    <header class="site-header">
+      <a class="brand" href="#search" aria-label="Tropic Breeze home"><img src="assets/Tropic%20Breeze%20Logo.svg" alt="Tropic Breeze"></a>
+      <div class="header-contact">Call us now on <a href="tel:01752712787">01752 712 787</a></div>
+      <a class="quote-pill" href="#search">Get a quote</a>
+      <button class="phone-button" type="button" aria-label="Call Tropic Breeze">☎</button>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="primary-nav"><span></span><span></span><span></span><b>Menu</b></button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
+        <a href="#country">Destinations</a><a href="#search">Holiday Types</a><a href="#search">Travel Blog</a><a href="#search">Offers</a><a href="#search">About Us</a><a href="#search" aria-label="Search">⌕</a>
+      </nav>
+    </header>
+    ${progress ? `<nav class="progress" aria-label="Booking progress">${steps.map((step, i) => `<span class="${i === active ? "current" : ""} ${i < active ? "done" : ""}">${i < active ? "✓" : i + 1} ${step}</span>`).join("")}</nav>` : ""}`;
 }
 
-function screenTitle(screen) {
-  return ({
-    options: "Options",
-    account: "Travellers",
-    travellers: "Travellers",
-    passport: "Passport",
-    payment: "Payment",
-    confirmation: "Confirm"
-  })[screen] || "";
-}
-
-function progress(screen) {
-  const steps = ["Options", "Travellers", "Passport", "Payment", "Confirm"];
-  const active = screenTitle(screen);
-  const activeIndex = steps.indexOf(active);
-  return `
-    <nav class="checkout-steps" aria-label="Booking progress">
-      ${steps.map((step, index) => `<span class="${index < activeIndex ? "is-complete" : ""} ${step === active ? "is-current" : ""}">${index < activeIndex ? "✓ " : ""}${index + 1} ${step}</span>`).join("")}
-    </nav>`;
-}
-
-function summary() {
-  const template = document.querySelector("#summary-template");
-  const node = template.content.firstElementChild.cloneNode(true);
-  node.querySelector('[data-summary="hotel"]').textContent = state.selectedHotel.name;
-  node.querySelector('[data-summary="flight"]').textContent = `${state.selectedFlight.airline} · LGW`;
-  node.querySelector('[data-summary="room"]').textContent = `${state.selectedRoom.name} · ${state.selectedHotel.board}`;
-  node.querySelector('[data-summary="accommodation"]').textContent = money(accommodationPrice());
-  node.querySelector('[data-summary="flight-price"]').textContent = money(state.selectedFlight.price);
-  node.querySelector('[data-summary="total"]').textContent = money(totalPrice());
-  return node.outerHTML;
-}
-
-function searchFields() {
-  return `
-    <div class="search-grid">
-      <div class="field">
-        <label for="destination">Destination</label>
-        <select id="destination" name="destination">
-          <option selected>Anguilla</option>
-          <option>Antigua</option>
-          <option>Barbados</option>
-          <option>Saint Lucia</option>
-          <option>Mauritius</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="airport">Flying from</label>
-        <select id="airport" name="airport">
-          <option selected>London Gatwick</option>
-          <option>London Heathrow</option>
-          <option>Manchester</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="depart">Depart</label>
-        <input id="depart" name="depart" type="date" value="${mock.search.depart}">
-      </div>
-      <div class="field">
-        <label for="duration">Duration</label>
-        <select id="duration" name="duration">
-          <option>7 nights</option>
-          <option>10 nights</option>
-          <option selected>14 nights</option>
-          <option>21 nights</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="guests">Guests &amp; rooms</label>
-        <button class="fake-input" id="guests" type="button" data-guests aria-expanded="false">2 adults · 1 room</button>
-      </div>
-      <button class="button" type="submit">Search holidays</button>
-    </div>`;
-}
-
-function trustBand() {
-  return `
-    <section class="trust-band" aria-label="Why book with Tropic Breeze">
-      <div><strong>Handpicked hotels</strong><span>Visited by our travel specialists</span></div>
-      <div><strong>ATOL protected</strong><span>Your package holiday is protected</span></div>
-      <div><strong>Need a hand?</strong><span>Call 01752 880 880</span></div>
-    </section>`;
-}
-
-function renderSearch({ hotel = false } = {}) {
-  state.entry = hotel ? "hotel" : "general";
-  const title = hotel ? state.selectedHotel.name : "Find your Caribbean escape";
-  const intro = hotel ? "Anguilla" : "Search available hotels and flights across your chosen island.";
-  const panelTitle = hotel ? "Check availability for this hotel" : "Search all available hotels in your destination";
-  app.innerHTML = `
-    <section class="screen hero">
-      <div class="hero__content">
-        <div class="hero__intro">
-          <p class="eyebrow">${hotel ? "Hotel availability" : "Tailor-made holidays"}</p>
-          <h1>${title}</h1>
-          <p>${intro}</p>
+function footer() {
+  footerMount.innerHTML = `
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img class="footer-logo" src="assets/Tropic%20Breeze%20Logo.svg" alt="Tropic Breeze">
+          <div class="socials"><a href="#" aria-label="Instagram">◎</a><a href="#" aria-label="Facebook">f</a></div>
+          <p>Tropic Breeze<br>The Old Coach House<br>Yealmpton<br>PL8 2JH</p>
         </div>
-        <form class="search-panel" data-search-form>
-          <h2 class="search-panel__title">${panelTitle}</h2>
-          ${searchFields()}
-          <div class="notice" data-guest-panel hidden>
-            <strong>Room 1</strong> — Adults: 2 &nbsp; Children: 0 &nbsp; Infants: 0
-          </div>
-        </form>
+        <nav class="footer-links" aria-label="Footer navigation">
+          <a href="mailto:info@tropicbreeze.co.uk">Contact us</a><a href="#">Newsletter</a><a href="#">Terms</a><a href="#">Privacy</a><a href="#">Cookies</a><a href="#">Sitemap</a>
+        </nav>
+        <div class="footer-hours"><strong>Opening hours</strong><p>Monday to Friday<br>9am to 5pm</p><p>Saturday &amp; Sunday<br>Closed</p></div>
+        <div class="footer-trust">
+          <img src="assets/ATOL.svg" alt="ATOL protected">
+          <p>The air holidays and flights shown are ATOL protected by the Civil Aviation Authority.</p>
+          <img src="assets/ABTOT.svg" alt="ABTOT member 5500">
+        </div>
+        <small class="footer-credit">created with <strong>Thinkology</strong></small>
       </div>
-    </section>
-    ${trustBand()}`;
+    </footer>`;
 }
 
-function filterPanel() {
-  return `
-    <aside class="filter-panel" id="filters" aria-label="Filter search results">
-      <h2>Filter your results</h2>
-      <div class="filter-group"><strong>Price per person</strong>
-        <label class="radio-row"><input type="radio" name="price" checked> Any price</label>
-        <label class="radio-row"><input type="radio" name="price"> Up to £2,000</label>
-        <label class="radio-row"><input type="radio" name="price"> £2,000–£3,500</label>
-      </div>
-      <div class="filter-group"><strong>Hotel rating</strong>
-        <label class="check-row"><input type="checkbox"> 5 star</label>
-        <label class="check-row"><input type="checkbox"> 4 star</label>
-      </div>
-      <div class="filter-group"><strong>Board basis</strong>
-        <label class="check-row"><input type="checkbox"> All Inclusive</label>
-        <label class="check-row"><input type="checkbox"> Half Board</label>
-        <label class="check-row"><input type="checkbox"> Breakfast</label>
-        <label class="check-row"><input type="checkbox"> Room Only</label>
-      </div>
-      <div class="filter-group"><strong>Flight stops</strong>
-        <label class="check-row"><input type="checkbox"> Direct</label>
-        <label class="check-row"><input type="checkbox"> 1 stop</label>
-      </div>
-      <div class="filter-group"><strong>Facilities</strong>
-        <label class="check-row"><input type="checkbox"> Adults only</label>
-        <label class="check-row"><input type="checkbox"> Family friendly</label>
-        <label class="check-row"><input type="checkbox"> Beachfront</label>
-        <label class="check-row"><input type="checkbox"> Accessible rooms</label>
-      </div>
-    </aside>`;
+function searchBar() {
+  return `<form class="availability-bar" data-go="results">
+    <label><span>Destination</span><select><option>Anguilla</option></select></label>
+    <label><span>Flying from</span><select><option>London Gatwick</option></select></label>
+    <label><span>Date</span><input type="text" value="20 Dec 2026"></label>
+    <label><span>Duration</span><select><option>14 nights</option></select></label>
+    <label><span>Room</span><button type="button" class="field-button" data-guests>2 adults · 1 room</button></label>
+    <label class="cabin-field"><span>Cabin class</span><select><option>Economy</option></select></label>
+    <button class="btn" type="submit">Search Holidays</button>
+  </form>${state.guestsOpen ? guestPanel() : ""}`;
+}
+
+function guestPanel() {
+  return `<div class="guest-popover">
+    <div class="guest-row"><span><strong>Adults</strong><small>Aged 18+</small></span><span class="counter">− &nbsp; 2 &nbsp; +</span></div>
+    <div class="guest-row"><span><strong>Children</strong><small>Aged 2–17</small></span><span class="counter"><button data-child="down">−</button><b>${state.children}</b><button data-child="up">+</button></span></div>
+    ${Array.from({length: state.children}, (_, i) => `<label class="child-age">Child ${i + 1} age <select required><option>${8 + i * 3} years</option>${Array.from({length: 16}, (_, age) => `<option>${age + 2} years</option>`).join("")}</select></label>`).join("")}
+    <p>Every child’s age is required for availability.</p><button class="text-link" data-guests type="button">Done</button>
+  </div>`;
+}
+
+function renderSearch() {
+  header();
+  app.innerHTML = `<article class="editorial-page home-page">
+    <section class="editorial-hero home-hero" aria-label="Tropic Breeze, Sri Lanka"></section>
+    <section class="editorial-search"><a class="btn mobile-search-cta" href="#results">Search holidays</a>${searchBar()}</section>
+    <section class="editorial-intro narrow"><h1>Explore our Caribbean and<br>Indian Ocean Holidays</h1><p>Tropic Breeze specialises in delivering bespoke, luxury holidays to the <b>Caribbean</b> and the <b>Indian Ocean</b>. One of our friendly team of travel specialists has personally visited every hotel we feature, so you can be sure you are speaking to an expert.</p><div class="intro-actions"><button class="btn">Live chat</button><button class="btn secondary">Call back</button></div></section>
+    ${editorialCards("home-destinations", [
+      ["The Caribbean","Explore the colourful and diverse islands of the Caribbean.","country"],
+      ["Indian Ocean","Discover white sands and turquoise waters across the Indian Ocean.","country"],
+      ["Sri Lanka","From tea plantations to beautiful beaches, discover Sri Lanka.","country"]
+    ])}
+    <section class="section-heading"><h2>Tropic Breeze Recommends</h2></section>
+    ${editorialCards("recommendations", [
+      ["Constance Moofushi","An all-inclusive resort in the Maldives, combining barefoot elegance with the high standards guests expect.","hotel-page"],
+      ["Aliya Resort","A laid-back stay overlooking the magnificent Sigiriya Rock in Sri Lanka.","hotel-page"],
+      ["Bequia Beach Hotel","A colonial-style hotel in the Grenadines combining luxury, timeless elegance and charm.","hotel-page"]
+    ])}
+    <section class="feature-split pale"><div><h2>Our recent travel experiences – Constance Resorts Maldives</h2><p>Imagine waking up in your water villa to crystal clear waters as far as the eye can see. This was recently experienced by our travel specialists.</p><button class="btn secondary">View our Travel Blog</button></div><div class="feature-image feature-maldives"></div></section>
+    <section class="section-heading"><h2>Offers of the Week</h2></section>
+    ${editorialCards("offers", [["Summer Offer","Save 15% on stays between July and December.","country"],["Summer Flash Sale – Meal Upgrade","Receive a complimentary meal plan upgrade.","country"],["Summer Offer","Receive a complimentary upgrade to a Beach Villa with Pool.","country"]])}
+    <section class="testimonial"><b>“</b><p>We are repeat customers of Tropic Breeze and have been for several years now. Your service is always exceptional, friendly and good value.</p><small>Geoffrey, May 2026</small></section>
+    <section class="feature-split about-split"><div class="feature-image feature-team"></div><div><h2>About Tropic Breeze</h2><p>Tropic Breeze is an independent tour operator that specialises in creating bespoke holidays to the beautiful Caribbean and Indian Ocean.</p><button class="btn secondary">Enquire Now</button></div></section>
+  </article>`;
+}
+
+function editorialCards(className, cards) {
+  return `<section class="editorial-cards ${className}">${cards.map((card, i) => `<article><div class="editorial-card-image image-${(i % 3) + 1}"></div><h2>${card[0]}</h2><p>${card[1]}</p><a href="#${card[2]}" aria-label="View ${card[0]}">→</a></article>`).join("")}</section>`;
+}
+
+function renderCountry() {
+  header();
+  const resorts = ["JA Manafaru","Dhawa Ihuru","Emerald Faarufushi","Adaaran Select Meedhupparu","Angsana Velavaru","Atmosphere Kanifushi","Baglioni Maldives","Baros Maldives","Coco Bodu Hithi","Coco Palm Dhuni Kolhu","Conrad Rangali","Constance Halaveli","Constance Moofushi","Cora Cora","Dusit Thani Maldives","Emerald Maldives","Filitheyo Island Resort","Finolhu","Furaveri Maldives","Gili Lankanfushi","Hideaway Beach Resort & Spa","Hurawalhi Island Resort","Komandoo Island Resort","Lily Beach Resort & Spa","LUX South Ari Atoll","Makamunudu Island","NH Collection Maldives Reethi Resort","Niyama Maldives","OBLU NATURE Helengeli by SENTIDO","Outrigger Maldives Maafushivaru"];
+  app.innerHTML = `<article class="editorial-page country-page">
+    <section class="editorial-hero country-hero" aria-label="The Maldives"></section>
+    <section class="editorial-search"><a class="btn mobile-search-cta" href="#results">Search holidays</a>${searchBar()}</section>
+    <section class="feature-split country-intro"><div><h1><span class="desktop-title">Maldives Holidays<br>from Tropic Breeze</span><span class="mobile-title">Caribbean Holidays from Tropic Breeze</span></h1><p><span class="desktop-title">The Maldives is made up of more than 1,200 small islands, situated in the Indian Ocean. The islands offer a choice of resorts to suit couples and families seeking a luxurious tropical escape.</span><span class="mobile-title">The islands of the Caribbean offer a vast range of holiday experiences, from colourful towns and lush scenery to beautiful beaches.</span></p><p><b>Take a look at our selection of luxury resorts below or contact us for our recommendations.</b></p><button class="btn secondary">Get a quote</button></div><div class="feature-image feature-lagoon"></div></section>
+    <div class="desktop-catalogue"><section class="section-heading"><h2>Tropic Breeze Recommends</h2></section>${editorialCards("recommendations", resorts.slice(0,3).map(x=>[x,"A handpicked luxury island resort offering beautiful beaches and warm Maldivian hospitality.","hotel-page"]))}<section class="section-heading"><h2>All Maldives Resorts</h2></section><section class="resort-grid">${resorts.map((x,i)=>`<article><div class="editorial-card-image image-${i%3+1}"></div><h2>${x}</h2><p>Discover this handpicked Maldivian island and speak to our specialists for tailored advice.</p><a href="#hotel-page">→</a></article>`).join("")}</section></div>
+  </article>`;
+}
+
+function renderDestination() {
+  header();
+  app.innerHTML = `<article class="editorial-page destination-page">
+    <section class="editorial-hero destination-hero" aria-label="Anguilla"></section>
+    <section class="editorial-search"><a class="btn mobile-search-cta" href="#results">Search holidays</a>${searchBar()}</section>
+    <section class="section-heading"><h1>Hotels in Anguilla</h1></section>
+    ${editorialCards("destination-hotels", [["Cap Juluca, A Belmond Hotel","A luxurious resort on the southwest coast of Anguilla, set in the crescent of Maundays Bay.","hotel-page"],["Malliouhana","Perched atop a panoramic cliff overlooking the azure waters of the Caribbean Sea.","hotel-page"],["Zemi Beach House","Set within six acres of pristine gardens on the north-west coast of Anguilla.","hotel-page"]])}
+    <div class="destination-details"><section class="feature-split pale"><div><h2>Why visit Anguilla?</h2><p>Anguilla is a stunning holiday destination which is known as being a beach-lover’s paradise thanks to its long stretches of white-sand beach, chic restaurants and charming villages.</p></div><div class="feature-image feature-beach"></div></section><section class="feature-split reverse"><div class="feature-image feature-dining"></div><div><h2>Exclusive yet relaxed</h2><p>The island is a superb gastronomic destination with gourmet restaurants, beach bars and street-food shacks.</p></div></section><section class="feature-split pale"><div><h2>Which hotel will you choose?</h2><p>There is a great range of accommodation offered in Anguilla, from self-catered hideaways to the luxurious Cap Juluca.</p><button class="btn secondary">Enquire Now</button></div><div class="feature-image feature-coast"></div></section>${climate()}</div>
+  </article>`;
+}
+
+function climate() {
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  return `<section class="climate"><h2>Best time to visit Anguilla</h2><p>Average monthly temperatures and rainfall...</p><div>${months.map((m,i)=>`<article class="${[0,1,2,3,10,11].includes(i)?"best":""}"><b>${m}</b><strong>${25 + (i>3&&i<10?3:1)}°c</strong><span>☼</span></article>`).join("")}</div></section>`;
+}
+
+const hotels = [
+  { name: "Cap Juluca, A Belmond Hotel", place: "Maundays Bay", board: "All Inclusive", price: 2039, pos: "50%" },
+  { name: "Malliouhana", place: "Meads Bay", board: "Breakfast", price: 2180, pos: "68%" },
+  { name: "Zemi Beach House", place: "Shoal Bay East", board: "Breakfast", price: 2345, pos: "82%" }
+];
+
+function filters() {
+  return `<aside class="filters"><div class="filters-title"><h2>Filter your results</h2><button>Clear all</button></div>
+    ${[["Price per person",["Any price","Up to £2,000","£2,000–£3,500"]],["Hotel rating",["5 star","4 star"]],["Board basis",["All Inclusive","Half Board","Breakfast","Room Only"]],["Flight stops",["Direct","1 stop"]],["Facilities",["Adults only","Family friendly","Beachfront","Accessible rooms"]]].map(([title, values]) => `<fieldset><legend>${title}</legend>${values.map((v,i) => `<label><input type="${title === "Price per person" ? "radio" : "checkbox"}" name="${title}" ${title === "Price per person" && i === 0 ? "checked" : ""}> ${v}</label>`).join("")}</fieldset>`).join("")}
+  </aside>`;
 }
 
 function hotelCard(hotel, index) {
-  return `
-    <article class="hotel-card">
-      <div class="hotel-card__image" role="img" aria-label="Aerial view of an Anguilla beach"></div>
-      <div class="hotel-card__body">
-        <span class="status ${hotel.status === "On request" ? "status--request" : ""}">${hotel.status}</span>
-        <h2>${hotel.name}</h2>
-        <p class="hotel-card__meta">${hotel.resort} · ${hotel.rating}</p>
-        <p>14 nights · ${hotel.room} · ${hotel.board}</p>
-        <p class="hotel-card__meta">${hotel.airline} · ${hotel.route}</p>
-        <p class="microcopy">Includes accommodation, flights and private return transfers.</p>
-      </div>
-      <div class="hotel-card__price">
-        <small>From</small>
-        <strong>${money(hotel.total)}</strong>
-        <small>total package · ${money(Math.ceil(hotel.total / 2))} per person</small>
-        <button class="button" type="button" data-select-hotel="${index}">View holiday</button>
-      </div>
-    </article>`;
+  return `<article class="hotel-card">
+    <div class="hotel-image" style="background-position:${hotel.pos} center"></div>
+    <div class="hotel-copy"><small>AVAILABLE</small><h2>${hotel.name}</h2><p class="muted">${hotel.place} · 5 star</p><p>14 nights · Twin or Double Room<br>${hotel.board}</p><p class="muted">British Airways · Direct from London Gatwick</p><p class="micro">Includes accommodation, flights and private return transfers.</p></div>
+    <div class="hotel-price"><span>From</span><strong>${money(hotel.price)}</strong><span>per person</span><small>${money(hotel.price * 2)} total package</small><a class="btn" href="${index === 0 ? "#hotel" : "#hotel"}">View holiday</a></div>
+  </article>`;
 }
 
 function renderResults() {
-  app.innerHTML = `
-    <section class="screen page-shell">
-      <div class="container">
-        <header class="page-heading">
-          <div><p class="eyebrow">12 hotels available</p><h1>Holidays in Anguilla</h1><p>Live availability will be supplied by TMS.</p></div>
-          <div class="field"><label for="sort">Sort</label><select id="sort"><option>Recommended</option><option>Price: low to high</option><option>Hotel name</option></select></div>
-        </header>
-        <div class="search-summary"><span>Anguilla · London Gatwick · 20 Dec 2026 · 14 nights · 2 adults, 1 room</span><button class="button button--text" type="button" data-jump="search">Modify search</button></div>
-        <div class="notice">Showing packages using preferred airlines only, with direct or one-stop flights.</div>
-        <div class="results-toolbar"><span>12 matching hotels</span><button class="button button--secondary filter-toggle" type="button" aria-expanded="false" aria-controls="filters">Filters</button></div>
-        <div class="results-layout">
-          ${filterPanel()}
-          <div class="hotel-list">${mock.hotels.map(hotelCard).join("")}</div>
-        </div>
-      </div>
-    </section>`;
+  header();
+  app.innerHTML = `<section class="results-search">${searchBar()}</section>
+  <section class="page results-page">
+    <div class="title-row"><div><h1>Holidays in Anguilla</h1><p>12 hotels with package availability</p></div><button class="sort">Sort: Recommended⌄</button></div>
+    <div class="search-summary"><span>Anguilla <b>·</b> London Gatwick <b>·</b> 20 Dec 2026 <b>·</b> 14 nights <b>·</b> 2 adults, 1 room</span><button>Modify search</button></div>
+    <div class="mobile-filter-row"><button>Filters (2)</button><button>Price</button><button>Board</button><button>Stops</button></div>
+    <div class="airline-note">Showing packages using preferred airlines only, with direct or one-stop flights.</div>
+    <div class="results-grid">${filters()}<div class="hotel-list">${hotels.map(hotelCard).join("")}</div></div>
+  </section>`;
 }
 
-function optionCard(type, item, index, checked) {
-  if (type === "flight") {
-    return `<label class="choice-card"><input type="radio" name="flight" value="${index}" ${checked ? "checked" : ""}>
-      <span class="content-card">
-        <span class="choice-card__heading"><strong>${item.label}</strong><strong>${item.supplement ? `+${money(item.supplement)}` : "Included"}</strong></span>
-        <span class="flight-lines"><span><strong>Outbound</strong>${item.outbound}</span><span><strong>Return</strong>${item.inbound}</span></span>
-        <span class="microcopy">${item.airline} · ${item.detail} · View full flight details</span>
-      </span></label>`;
-  }
-  return `<label class="choice-card"><input type="radio" name="room" value="${index}" ${checked ? "checked" : ""}>
-    <span class="content-card"><span class="choice-card__heading"><strong>${item.name}</strong><strong>${item.supplement ? `+${money(item.supplement)}` : "Included"}</strong></span><span class="microcopy">${item.detail}</span></span>
-  </label>`;
+function selectionCard({title, label, lines, detail, selected, action}) {
+  return `<button class="selection ${selected ? "selected" : ""}" type="button" data-select="${action}"><span class="selection-top"><small>${label}</small><strong>${selected ? "Included" : title.includes("Ocean") ? "+ £372" : "+ £240"}</strong></span>${lines.map(l => `<b>${l}</b>`).join("")}<span>${detail}</span></button>`;
 }
 
-function renderOptions() {
-  app.innerHTML = `
-    ${progress("options")}
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Package options</p><h1>Choose your holiday</h1></div><button class="button button--text" type="button" data-jump="${state.entry === "general" ? "results" : "hotel-search"}">‹ Back to ${state.entry === "general" ? "results" : "hotel"}</button></header>
-      <div class="search-summary"><span>${state.selectedHotel.name} · London Gatwick · 20 Dec 2026 · 14 nights · 2 adults</span><button class="button button--text" type="button" data-jump="search">Modify search</button></div>
-      <div class="checkout-layout">
-        <div class="task-column">
-          <section><h2 class="section-title">Flights</h2>${mock.flightOptions.map((item, i) => optionCard("flight", item, i, state.selectedFlight.id === item.id)).join("")}</section>
-          <section><h2 class="section-title">Room &amp; board</h2>${mock.roomOptions.map((item, i) => optionCard("room", item, i, state.selectedRoom.id === item.id)).join("")}</section>
-          <section><h2 class="section-title">Transfers &amp; extras</h2>
-            ${mock.extras.map((item, i) => `<label class="choice-card"><input type="radio" name="extra" value="${i}" ${state.selectedExtra.id === item.id ? "checked" : ""}><span class="content-card"><span class="choice-card__heading"><strong>${item.name}</strong><strong>${item.price ? money(item.price) : "Included"}</strong></span><span class="microcopy">${item.detail}</span></span></label>`).join("")}
-          </section>
-        </div>
-        <div class="summary-column">${summary()}<a class="button button--block" href="#account" data-jump="account">Continue with this holiday</a></div>
-      </div>
-    </div></section>`;
+function optionsPanel() {
+  return `<section class="options-panel" id="configure">
+    <div class="options-title"><h2>Choose your holiday</h2><p><a href="#results">‹ Back to results</a> &nbsp; · &nbsp; <button>Modify search</button></p></div>
+    <div class="options-context"><b>Cap Juluca · Anguilla</b><span>London Gatwick</span><span>20 Dec 2026 · 14 nights</span><span>2 adults · 1 room</span></div>
+    <div class="options-layout"><div class="option-groups">
+      <h3>Flights</h3>
+      ${selectionCard({title:"Recommended",label:"RECOMMENDED",lines:["OUTBOUND   LGW 09:40  →  AXA 14:05","RETURN       AXA 16:20  →  LGW 07:15 +1"],detail:"British Airways · Economy · 1 checked bag per person   View full flight details",selected:state.flight === "recommended",action:"flight:recommended"})}
+      ${selectionCard({title:"One stop",label:"1 STOP · BA",lines:["OUTBOUND   LGW 10:25  →  MIA 15:10  →  AXA 18:20","RETURN       AXA 12:50  →  MIA 15:55  →  LHR 06:50 +1"],detail:"British Airways · Economy · 1 checked bag per person",selected:state.flight === "stop",action:"flight:stop"})}
+      <h3>Room &amp; board</h3>
+      ${selectionCard({title:"Twin or Double Room",label:"Twin or Double Room",lines:[],detail:"All Inclusive · Sleeps 2",selected:state.room === "twin",action:"room:twin"})}
+      ${selectionCard({title:"Ocean View Premium Room",label:"Ocean View Premium Room",lines:[],detail:"All Inclusive · Balcony",selected:state.room === "ocean",action:"room:ocean"})}
+      <h3>Transfers &amp; extras</h3>
+      ${selectionCard({title:"Private transfers",label:"Private return airport transfers",lines:[],detail:"Meet & greet · Both directions",selected:state.transfer,action:"transfer:true"})}
+    </div>
+    <aside class="package-summary"><small>YOUR HOLIDAY</small><h3>Cap Juluca</h3><p>14 nights · 20 Dec 2026<br>2 adults · 1 room</p><hr><div><span>Package total</span><strong>${money(currentTotal())}</strong></div><p class="micro">Final price and deposit are confirmed when your quote is created.</p><a class="btn" href="#account">Continue</a></aside></div>
+  </section>`;
 }
+
+function renderHotel() {
+  header();
+  app.innerHTML = `<article class="hotel-page">
+    <section class="hotel-hero" aria-label="Cap Juluca, A Belmond Hotel, Anguilla"><div class="hotel-hero-title"><p>ANGUILLA</p><h1>Cap Juluca, A Belmond Hotel</h1><p>Maundays Bay</p></div></section>
+    ${hotelSearchCard()}
+    <div class="hotel-cta"><a class="btn" href="#configure">Search holidays</a></div>
+    <nav class="hotel-nav"><a href="#overview">Overview</a><a href="#rooms">Rooms</a><a href="#restaurants">Restaurants</a><a href="#facilities">Facilities</a><a href="#offers">Special offers</a></nav>
+    <section class="hotel-intro" id="overview"><div><p class="eyebrow">CAP JULUCA, ANGUILLA</p><h2>Relaxed luxury on one of the Caribbean’s finest beaches</h2><p>This iconic Belmond retreat sits on the sweeping white sands of Maundays Bay. Moorish-inspired villas, exceptional dining and warm Caribbean hospitality create a wonderfully elegant island escape.</p><button class="text-link">Read more</button></div><img src="assets/anguilla-hero.png" alt="Cap Juluca beach"></section>
+    ${optionsPanel()}
+    ${hotelMarketing()}
+  </article>`;
+  requestAnimationFrame(() => { if (location.hash === "#configure") document.querySelector("#configure")?.scrollIntoView(); });
+}
+
+function hotelSearchCard() {
+  return `<section class="hotel-search-card"><div class="hotel-search-tabs"><button class="active">Search this hotel</button><button>London Gatwick</button><button>20 Dec 2026</button><button>14 nights</button><button>2 adults, 1 room</button><button>Economy · default</button><a class="btn" href="#configure">Search holidays</a></div><div class="hotel-search-room"><b>Room 1</b><span>Adults &nbsp; 2</span><span>Children &nbsp; 0</span><span>Infants &nbsp; 0</span><span class="hotel-search-total">1 adult per room</span></div></section>`;
+}
+
+function renderHotelStandard() {
+  header();
+  app.innerHTML = `<article class="hotel-page hotel-standard">
+    <section class="hotel-hero" aria-label="Cap Juluca, A Belmond Hotel, Anguilla"><div class="hotel-hero-title"><p>ANGUILLA</p><h1>Cap Juluca, A Belmond Hotel</h1><p>Maundays Bay</p></div></section>
+    <section class="editorial-search hotel-standard-search"><a class="btn mobile-search-cta" href="#results">Search holidays</a>${searchBar()}</section>
+    <nav class="hotel-nav"><a href="#overview">Our Opinion</a><a href="#rooms">Rooms</a><a href="#facilities">Hotel Info</a></nav>
+    <section class="hotel-intro" id="overview"><div><h1>Cap Juluca, A Belmond Hotel</h1><p><b>Cap Juluca, a Belmond Hotel</b> is a luxurious, award-winning resort on the southwest coast of Anguilla. Cradled in the crescent of Maundays Bay, the resort’s iconic architecture is set alongside a mile of powder white, sandy beach.</p><button class="btn secondary">Get a quote</button></div><img src="assets/anguilla-hero.png" alt="Cap Juluca beach"></section>
+    ${hotelMarketing()}
+  </article>`;
+}
+
+function hotelMarketing() {
+  return `<section class="hotel-marketing" id="rooms"><section class="feature-split reverse"><div class="feature-image hotel-room-image"></div><div><h2>Luxurious rooms, suites and villas</h2><p>Cap Juluca offers a range of rooms, suites and villas, all located within steps of the beach and with views across the turquoise bay.</p></div></section><section class="feature-split pale"><div><h2>Ocean view fine dining</h2><p>Dining at Cap Juluca is an excellent reputation. Take a seat overlooking the bay and enjoy elegant island-inspired cuisine.</p></div><div class="feature-image hotel-dining-image"></div></section><section class="feature-split reverse"><div class="feature-image hotel-service-image"></div><div><h2>Relaxing days in the sunshine</h2><p>Days can be spent simply relaxing on the stunning crescent beach and enjoying the attentive service.</p><button class="btn secondary">Enquire Now</button></div></section><section class="hotel-opinion"><h2>Our opinion</h2><p>Belmond Cap Juluca has to be one of our personal favourite hotels in the Caribbean due to the location of the rooms, its spectacular beach and the warmth of its staff.</p><small>Last visited by Jo, Founder</small></section><section class="room-types"><h2>Room Types</h2><p>Cap Juluca offers a range of rooms, suites and villas overlooking the beach.</p>${editorialCards("room-grid",[["Deluxe Beachfront Room","Rooms are set at the western end of Maundays Bay.","hotel-page"],["Premium Beachfront Room","Spacious rooms feature a king bed and terrace.","hotel-page"],["Beachfront Junior Suites","Spacious suites have a sitting area and private terrace.","hotel-page"]])}</section><section class="hotel-info" id="facilities"><div><h2>Hotel Information</h2><p><b>Location:</b> Cap Juluca is 15 minutes’ drive from Clayton J. Lloyd airport.</p><p><b>Facilities:</b> Swimming pool, beach service, spa, fitness centre and watersports.</p><p><b>Dining:</b> A choice of restaurants and beachfront bars.</p></div><div><h2>You might also like...</h2>${editorialCards("related-hotels",[["La Samanna, A Belmond Hotel","St Martin","hotel-page"],["Malliouhana","Anguilla","hotel-page"]])}</div></section><div class="map-placeholder">ANGUILLA · MAUNDAYS BAY</div></section>`;
+}
+
+function compactSummary() {
+  return `<div class="compact-summary"><b>Cap Juluca · 14 nights · 2 adults</b><span>Current total <strong>${money(currentTotal())}</strong></span></div>`;
+}
+
+function pageHead(title, intro) { return `<div class="page-head"><h1>${title}</h1><p>${intro}</p></div>`; }
 
 function renderAccount() {
-  app.innerHTML = `
-    ${progress("account")}
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Your details</p><h1>How would you like to continue?</h1><p>A TMS customer code is required for the documented booking route.</p></div></header>
-      <div class="checkout-layout">
-        <div>
-          <div class="account-grid">
-            <article class="content-card account-card"><h2 class="card-title">I already have an account</h2><p>Sign in to retrieve your existing TMS customer details.</p><button class="button button--secondary" type="button" data-account="existing">Sign in</button></article>
-            <article class="content-card account-card"><h2 class="card-title">I'm new to Tropic Breeze</h2><p>Create the customer record required to save your holiday as a quote.</p><button class="button" type="button" data-account="new">Continue as a new customer</button></article>
-          </div>
-          <form class="content-card account-form" data-account-form>
-            <h2 class="card-title">${state.accountMode === "existing" ? "Sign in" : "Create your account"}</h2>
-            <div class="form-grid">
-              <div class="field span-6"><label for="account-email">Email address</label><input id="account-email" type="email" value="matt@example.com" required></div>
-              <div class="field span-6"><label for="account-password">Password</label><input id="account-password" type="password" value="example-password" required></div>
-            </div>
-            <p class="microcopy">Prototype only: credentials are not submitted or stored.</p>
-            <div class="actions"><button class="button button--text" type="button" data-back="options">Back to options</button><button class="button" type="submit">${state.accountMode === "existing" ? "Sign in & continue" : "Create account & continue"}</button></div>
-          </form>
-        </div>
-        ${summary()}
-      </div>
-    </div></section>`;
-}
-
-function travellerFields(prefix, values = {}) {
-  return `
-    <div class="form-grid">
-      <div class="field span-2"><label for="${prefix}-title">Title</label><select id="${prefix}-title"><option>${values.title || "Mr"}</option><option>Ms</option><option>Mrs</option><option>Miss</option></select></div>
-      <div class="field span-4"><label for="${prefix}-first">First name</label><input id="${prefix}-first" value="${values.first || "Matthew"}" required></div>
-      <div class="field span-4"><label for="${prefix}-last">Last name</label><input id="${prefix}-last" value="${values.last || "Hinchliffe"}" required></div>
-      <div class="field span-2"><label for="${prefix}-gender">Gender</label><select id="${prefix}-gender"><option>${values.gender || "Male"}</option><option>Female</option><option>Another value</option></select></div>
-      <div class="field span-4"><label for="${prefix}-dob">Date of birth</label><input id="${prefix}-dob" type="date" value="${values.dob || "1985-01-01"}" required></div>
-    </div>`;
+  header("Travellers");
+  app.innerHTML = `<section class="page checkout-page">${pageHead("<span class=\"desktop-title\">Tell us who’s travelling</span><span class=\"mobile-title\">Who’s travelling?</span>", "Sign in to continue, or create an account so we can securely save your holiday details.")}
+    <div class="account-grid">
+      <form class="panel"><h2>Welcome back</h2><p>Sign in using your Tropic Breeze account details.</p><label>Email address<input type="email" value="alex@example.com"></label><label>Password<input type="password" value="example123"></label><button class="btn block" type="button" data-go="travellers">Sign in and continue</button></form>
+      <form class="panel mint"><h2>New to Tropic Breeze?</h2><p>Create your account to continue with this booking.</p><label>Email address<input type="email" placeholder="you@example.com"></label><div class="two-fields"><label>Password<input type="password"></label><label>Confirm password<input type="password"></label></div><p class="micro">Your email address will be used as your username.</p><label class="check"><input type="checkbox"> I agree to the privacy policy</label><button class="btn block" type="button" data-go="travellers">Create account and continue</button></form>
+    </div>${compactSummary()}
+  </section>`;
 }
 
 function renderTravellers() {
-  app.innerHTML = `
-    ${progress("travellers")}
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Traveller details</p><h1>Your traveller details</h1><p>Names must match passports. Passport numbers are requested after the quote is secured.</p></div></header>
-      <div class="checkout-layout">
-        <form class="task-column" data-travellers-form>
-          <section class="content-card"><h2 class="card-title">Lead traveller</h2>${travellerFields("lead")}
-            <h3 class="subheading">Contact and address</h3>
-            <div class="form-grid">
-              <div class="field span-6"><label for="email">Email</label><input id="email" type="email" value="matt@example.com" required></div>
-              <div class="field span-6"><label for="phone">Phone</label><input id="phone" type="tel" value="01234 567890" required></div>
-              <div class="field span-6"><label for="address1">Address line 1</label><input id="address1" value="123 High Street" required></div>
-              <div class="field span-6"><label for="address2">Address line 2</label><input id="address2" value="St Pauls"></div>
-              <div class="field span-4"><label for="town">Town / city</label><input id="town" value="Bristol" required></div>
-              <div class="field span-4"><label for="county">County</label><input id="county" value="City of Bristol"></div>
-              <div class="field span-4"><label for="postcode">Postcode</label><input id="postcode" value="BS1 2AB" required></div>
-              <div class="field span-6"><label for="country">Country</label><select id="country"><option>United Kingdom</option></select></div>
-            </div>
-          </section>
-          <section class="content-card"><h2 class="card-title">Traveller 2 <span class="dynamic-field-badge">Adult</span></h2>${travellerFields("traveller-2", { title: "Ms", first: "Alex", last: "Morgan", gender: "Female", dob: "1988-06-12" })}</section>
-          <section class="content-card"><h2 class="card-title">Special requests</h2><p class="card-note">Requests cannot be guaranteed, but we'll pass them to the hotel.</p><div class="field"><label for="requests">Accommodation request</label><textarea id="requests" placeholder="For example: accessibility, dietary or room requests"></textarea></div></section>
-          <section class="content-card"><h2 class="card-title">Preferences &amp; declarations</h2>
-            <label class="check-row"><input type="checkbox"> Send me occasional Tropic Breeze travel inspiration</label>
-            <label class="check-row"><input type="checkbox" required> I understand that adequate travel insurance is required</label>
-            <label class="check-row"><input type="checkbox" required> I confirm the traveller details above are accurate</label>
-            <label class="check-row"><input type="checkbox" required> I accept the booking terms and privacy notice</label>
-          </section>
-          <div class="actions"><button class="button button--text" type="button" data-back="account">Back</button><button class="button" type="submit">Review &amp; create quote</button></div>
-        </form>
-        ${summary()}
-      </div>
-    </div></section>`;
+  header("Travellers");
+  app.innerHTML = `<section class="page checkout-page">${pageHead("Who’s travelling?", "Add the lead passenger and everyone travelling on this holiday. Names must match travel documents.")}
+    <div class="checkout-columns"><div class="stack">
+      <form class="panel"><div class="panel-heading"><h2>Lead traveller</h2><span>Adult 1</span></div><div class="two-fields"><label>Title<select><option>Mr</option></select></label><label>First name<input value="Alex"></label></div><label>Surname<input value="Morgan"></label><div class="three-fields"><label>Date of birth<input value="14 / 06 / 1985"></label><label>Email<input type="email" value="alex@example.com"></label><label>Phone<input value="07700 900123"></label></div></form>
+      <form class="panel"><div class="panel-heading"><h2>Second traveller</h2><span>Adult 2</span></div><div class="two-fields"><label>Title<select><option>Mrs</option></select></label><label>First name<input value="Sam"></label></div><label>Surname<input value="Morgan"></label><label>Date of birth<input value="22 / 09 / 1987"></label></form>
+      <button class="btn next" data-go="review">Review your holiday</button>
+    </div><aside class="price-panel"><small>CURRENT TOTAL</small><strong>${money(currentTotal())}</strong><p>Includes selected flights, room and transfers.</p></aside></div>
+  </section>`;
 }
 
+function reviewCard(title, content) { return `<article class="review-card"><div><h2>${title}</h2><button>Edit</button></div>${content}</article>`; }
+function renderReview() {
+  header("Travellers");
+  app.innerHTML = `<section class="page checkout-page">${pageHead("Review your holiday", "Check the itinerary, rooms, extras and traveller details before asking TMS to create an authoritative quote.")}
+    <div class="review-grid"><div class="review-stack">
+      ${reviewCard("Itinerary", "<p><b>London Gatwick to Anguilla</b><br>20 Dec 2026 · British Airways · Economy<br>Return 3 Jan 2027</p>")}
+      ${reviewCard("Rooms & extras", "<p><b>Cap Juluca · Twin or Double Room</b><br>All Inclusive · 14 nights<br>Private return airport transfers</p>")}
+      ${reviewCard("Travellers", "<p><b>Alex Morgan</b> · Lead traveller<br><b>Sam Morgan</b> · Adult</p>")}
+      <p class="api-note">Your selected availability and estimated price will be revalidated when the quote is created.</p>
+    </div><aside class="price-panel quote"><small>CURRENT ESTIMATE</small><strong>${money(currentTotal())}</strong><p>The confirmed quote may differ if availability or supplier pricing has changed.</p><button class="btn block" data-go="quote-states">Create quote</button></aside></div>
+  </section>`;
+}
+
+function renderQuoteStates() {
+  header("Travellers");
+  const variants = {
+    changed: ["Your price has changed", `The latest confirmed total is ${money(currentTotal() + 96)}. Review the difference before continuing.`, "Accept new price", "warning"],
+    unavailable: ["One selection is no longer available", "The selected room is unavailable. Return to your holiday options to choose an alternative.", "Choose another room", "danger"],
+    failed: ["We couldn’t create your quote", "No payment has been taken. Please try again, or call our travel team for help.", "Try again", "danger"],
+    success: ["Quote created", "Your selections have been revalidated and your quote is valid until 5pm on 18 July 2026.", "Continue to passport details", "success"]
+  };
+  const v = variants[state.quoteState];
+  app.innerHTML = `<section class="page checkout-page state-page">${pageHead("Quote response states", "These states show how the journey responds to authoritative pricing and availability from TMS.")}
+    <div class="state-tabs">${Object.keys(variants).map(k => `<button class="${state.quoteState === k ? "active" : ""}" data-quote-state="${k}">${k}</button>`).join("")}</div>
+    <article class="state-card ${v[3]}"><span class="state-icon">${v[3] === "success" ? "✓" : "!"}</span><h2>${v[0]}</h2><p>${v[1]}</p><button class="btn" data-go="${state.quoteState === "success" ? "passport" : state.quoteState === "unavailable" ? "hotel" : "review"}">${v[2]}</button></article>
+  </section>`;
+}
+
+const passportFields = [
+  ["Nationality", "United Kingdom - GB", "select"], ["Travel document type", "Passport", "select"], ["Travel document number", "123456789", "input"], ["Country of issue", "United Kingdom - GB", "select"], ["Travel document expiry", "23 / 09 / 2030", "input"]
+];
+function passenger(number, name) {
+  return `<article class="panel passenger"><div class="panel-heading"><div><small>PASSENGER ${number}</small><h2>${name}</h2></div><span>Date of birth: ${number === 1 ? "14 Jun 1985" : "22 Sep 1987"}</span></div><p class="micro">The fields, allowed values and required status below are supplied dynamically by TMS.</p><div class="passport-fields">${passportFields.map(([label,value,type],i) => `<label>${label}${i < 2 ? `<select><option>${value}</option></select>` : `<input value="${value}">`}<small>${i === 2 || i === 4 ? "Required by supplier for this passenger" : "Optional for this itinerary"}</small></label>`).join("")}</div></article>`;
+}
 function renderPassport() {
-  app.innerHTML = `
-    ${progress("passport")}
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Passenger API details</p><h1>Passport information</h1><p>These fields demonstrate the runtime schema returned by TMS for this quote.</p></div></header>
-      <div class="checkout-layout">
-        <form class="task-column" data-passport-form>
-          <div class="notice"><strong>Quote TB-202670 created.</strong> Example quote price confirmed at ${money(totalPrice())}. This prototype has not called TMS.</div>
-          ${["Matthew Hinchliffe", "Alex Morgan"].map((name, i) => `<section class="content-card"><h2 class="card-title">${name} <span class="dynamic-field-badge">TMS dynamic fields</span></h2>
-            <div class="form-grid">
-              <div class="field span-6"><label for="nationality-${i}">Nationality</label><select id="nationality-${i}" required><option>United Kingdom - GB</option><option>France - FR</option><option>United States - US</option></select></div>
-              <div class="field span-6"><label for="document-type-${i}">Travel document type</label><select id="document-type-${i}" required><option>Passport</option></select></div>
-              <div class="field span-6"><label for="document-number-${i}">Travel document number</label><input id="document-number-${i}" value="${i ? "987654321" : "123456789"}" required></div>
-              <div class="field span-6"><label for="issue-country-${i}">Country of issue</label><select id="issue-country-${i}" required><option>United Kingdom - GB</option></select></div>
-              <div class="field span-6"><label for="expiry-${i}">Travel document expiry</label><input id="expiry-${i}" type="text" inputmode="numeric" value="23/09/2030" pattern="^((0[1-9])|([1-2][0-9])|(3[0-1]))/((0[1-9])|(1[0-2]))/[0-9]{4}$" required><span class="microcopy">Use dd/mm/yyyy</span></div>
-            </div></section>`).join("")}
-          <div class="actions"><button class="button button--text" type="button" data-back="travellers">Back</button><button class="button" type="submit">Continue to payment</button></div>
-        </form>
-        ${summary()}
-      </div>
-    </div></section>`;
+  header("Passport");
+  app.innerHTML = `<section class="page checkout-page">${pageHead("Passport details", "Enter each traveller’s details exactly as shown on their travel document.")}<div class="stack">${passenger(1,"Alex Morgan")}${passenger(2,"Sam Morgan")}<button class="btn next" data-go="payment">Continue to payment</button></div></section>`;
 }
 
+function paymentChoice(id, title, text) {
+  const values = { deposit: "£408", full: money(currentTotal()), custom: "Choose an amount" };
+  return `<button type="button" class="pay-choice ${state.payment === id ? "selected" : ""}" data-pay="${id}"><span class="radio-dot"></span><span><b>${title}</b><small>${text}</small></span><strong>${values[id]}</strong></button>`;
+}
 function renderPayment() {
-  const total = totalPrice();
-  app.innerHTML = `
-    ${progress("payment")}
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Payment options</p><h1>Choose how to pay</h1><p>Amounts and expiry are refreshed from TMS immediately before payment.</p></div></header>
-      <div class="checkout-layout">
-        <div class="task-column">
-          <div class="notice notice--warning"><strong>Prototype only.</strong> The buttons below do not open Cardstream or collect card data.</div>
-          <section class="content-card"><h2 class="card-title">Payment amount</h2><div class="payment-options">
-            <label class="content-card payment-choice"><input type="radio" name="payment" value="deposit" ${state.paymentType === "deposit" ? "checked" : ""}><span><strong>Pay the deposit</strong><br><span class="microcopy">Remaining balance due 1 September 2026</span></span><strong>${money(750)}</strong></label>
-            <label class="content-card payment-choice"><input type="radio" name="payment" value="full" ${state.paymentType === "full" ? "checked" : ""}><span><strong>Pay in full</strong><br><span class="microcopy">Complete the holiday payment today</span></span><strong>${money(total)}</strong></label>
-          </div></section>
-          <section class="content-card"><h2 class="card-title">Secure card payment</h2><p>Card entry will be provided by Cardstream or the approved hosted payment flow. Tropic Breeze will not receive or store your full card number or security code.</p><p class="microcopy">Payment options expire at 17:30 on 13 July 2026 in this example.</p></section>
-          <div class="actions"><button class="button button--text" type="button" data-back="passport">Back</button><button class="button" type="button" data-pay>Continue to secure payment</button></div>
-        </div>
-        ${summary()}
-      </div>
-    </div></section>`;
+  header("Payment");
+  const amount = state.payment === "full" ? currentTotal() : state.payment === "custom" ? state.customAmount : 408;
+  app.innerHTML = `<section class="page checkout-page">${pageHead("Choose how much to pay", "Select one of the payment options returned for this reservation.")}
+    <div class="payment-grid"><div class="stack">
+      ${paymentChoice("deposit","Pay the deposit","Secure your booking with the minimum payment")}
+      ${paymentChoice("full","Pay in full","Pay the complete confirmed balance today")}
+      ${paymentChoice("custom","Choose another amount","Pay at least the minimum deposit")}
+      ${state.payment === "custom" ? `<label class="custom-amount">Amount to pay now<div><span>£</span><input type="number" min="408" max="${currentTotal()}" value="${state.customAmount}" data-custom></div><small>Enter between £408 and ${money(currentTotal())}.</small></label>` : ""}
+      <div class="secure-card"><h2>Secure card payment</h2><p>Available card types and any applicable fees will be supplied by TMS at this step.</p><label>Card type<select><option>Visa Debit</option><option>Visa Credit</option><option>Mastercard</option><option>American Express · fee may apply</option></select></label><label>Name on card<input value="Alex Morgan"></label><div class="two-fields"><label>Card number<input value="•••• •••• •••• 4242"></label><label>Expiry / CVC<input value="12/29 · •••"></label></div></div>
+      <label class="check"><input type="checkbox" checked> I confirm the traveller and payment details are correct.</label>
+    </div><aside class="price-panel payment-summary"><h2>Payment summary</h2><p>Confirmed holiday total</p><strong>${money(currentTotal())}</strong><hr><div><span>Pay now</span><b>${money(amount)}</b></div><button class="btn block" data-go="pending">Pay securely</button><small>You’ll be shown a confirmation state after payment.</small></aside></div>
+  </section>`;
+}
+
+function renderPending() {
+  header();
+  app.innerHTML = `<section class="page pending-page">
+    <article class="pending-hero"><span>✓</span><div><h1>Payment received — we’re confirming your booking</h1><p>Your payment was successful. Please don’t pay again while we complete the final reservation confirmation with our suppliers.</p><div class="reference"><span>Payment reference</span><b>TB-907214</b></div></div></article>
+    <div class="pending-grid"><article class="panel"><h2>Your holiday</h2><p><b>Cap Juluca, A Belmond Hotel</b><br>20 Dec 2026 · 14 nights<br>2 adults · All Inclusive</p><a href="#hotel">View holiday details</a></article><article class="panel"><h2>Payment</h2><p>Amount received</p><strong class="large-price">£408</strong><p>Visa Debit ending 4242</p></article></div>
+    <article class="panel happens"><h2>What happens now</h2><div><p><b>1. We confirm</b><br>We’re completing your reservation with the suppliers.</p><p><b>2. We email you</b><br>Your booking confirmation will be sent as soon as it is ready.</p><p><b>3. We’ll contact you</b><br>If anything needs attention, our team will call you.</p></div></article>
+    <div class="pending-actions"><button class="btn">View payment receipt</button><a class="btn secondary" href="#search">Return to Tropic Breeze</a></div>
+  </section>`;
 }
 
 function renderConfirmation() {
-  app.innerHTML = `
-    ${progress("confirmation")}
-    <section class="screen page-shell"><div class="container">
-      <div class="success-panel">
-        <div class="success-icon" aria-hidden="true">✓</div>
-        <p class="eyebrow" style="color: var(--yellow)">Booking confirmed</p>
-        <h1>Your Caribbean escape is booked</h1>
-        <p>Thank you, Matthew. A confirmation email has been sent to matt@example.com.</p>
-        <p><strong>Booking reference: TB-202670</strong></p>
-        <div class="confirmation-grid">
-          <div><strong>Holiday</strong>${state.selectedHotel.name}<br>20 Dec 2026 · 14 nights</div>
-          <div><strong>Payment</strong>${state.paymentType === "deposit" ? `${money(750)} deposit paid` : `${money(totalPrice())} paid in full`}<br>Example authorisation only</div>
-          <div><strong>What happens next?</strong>Our travel specialists will check every detail and contact you if anything else is required.</div>
-        </div>
-        <div class="actions actions--right"><button class="button" type="button" data-jump="search">Start prototype again</button></div>
-      </div>
-    </div></section>`;
+  header();
+  app.innerHTML = `<section class="page confirmation"><div class="success-mark">✓</div><h1>Your holiday is confirmed</h1><p>Thank you, Alex. Your Tropic Breeze booking reference is <b>TB-48291</b>.</p><article class="panel"><h2>Cap Juluca, A Belmond Hotel</h2><p>20 Dec 2026 · 14 nights · 2 adults<br>London Gatwick · British Airways · Economy</p></article><a class="btn" href="#search">Return to Tropic Breeze</a></section>`;
 }
 
-function renderRecovery() {
-  const states = [
-    ["Your quote has expired", "Prices and availability need to be checked again before payment.", "Refresh availability", "options", "warning"],
-    ["The price has changed", `Your previous total was £4,077. The refreshed example total is £4,147.`, "Review new price", "options", "warning"],
-    ["This room is no longer available", "Choose another returned room without re-entering traveller information.", "Choose another room", "options", "danger"],
-    ["Payment received — confirmation pending", "Please do not pay again. A Tropic Breeze specialist will reconcile the payment and TMS booking.", "Call 01752 880 880", "payment", "success"]
-  ];
-  app.innerHTML = `
-    <section class="screen page-shell"><div class="container">
-      <header class="page-heading"><div><p class="eyebrow">Recovery states</p><h1>When plans need another look</h1><p>Examples for expiry, repricing, unavailable inventory, and payment reconciliation.</p></div></header>
-      <div class="recovery-grid">${states.map(([title, body, action, target, type]) => `<article class="content-card recovery-card"><div class="notice notice--${type}">${type === "success" ? "Assisted recovery" : "Action required"}</div><h2 class="card-title">${title}</h2><p>${body}</p><button class="button ${type === "danger" ? "button--secondary" : ""}" type="button" data-jump="${target}">${action}</button></article>`).join("")}</div>
-    </div></section>`;
-}
-
-function render() {
-  switch (state.screen) {
-    case "hotel-search": renderSearch({ hotel: true }); break;
-    case "results": renderResults(); break;
-    case "options": renderOptions(); break;
-    case "account": renderAccount(); break;
-    case "travellers": renderTravellers(); break;
-    case "passport": renderPassport(); break;
-    case "payment": renderPayment(); break;
-    case "confirmation": renderConfirmation(); break;
-    case "recovery": renderRecovery(); break;
-    default: renderSearch();
-  }
-  document.title = `Tropic Breeze prototype — ${state.screen.replace("-", " ")}`;
-  window.scrollTo({ top: 0, behavior: "auto" });
-}
-
-function navigate(screen, { hash = true } = {}) {
-  state.screen = screen;
-  if (hash) history.pushState({ screen }, "", `#${screen}`);
-  render();
+function route() {
+  let name = location.hash.replace(/^#/, "").split("?")[0] || "search";
+  if (name === "options" || name === "configure") name = "hotel";
+  const navigatorRoute = location.hash.replace(/^#/, "").split("?")[0] || "search";
+  state.prototypeMenuOpen = false;
+  prototypeNavigator(navigatorRoute);
+  const renderers = { search: renderSearch, country: renderCountry, destination: renderDestination, "hotel-page": renderHotelStandard, results: renderResults, hotel: renderHotel, account: renderAccount, travellers: renderTravellers, review: renderReview, "quote-states": renderQuoteStates, passport: renderPassport, payment: renderPayment, pending: renderPending, confirmation: renderConfirmation };
+  (renderers[name] || renderResults)(); footer(); window.scrollTo(0,0);
 }
 
 document.addEventListener("click", event => {
-  const jump = event.target.closest("[data-jump]");
-  if (jump) {
-    prototypeMenu.hidden = true;
-    prototypeMenuButton.setAttribute("aria-expanded", "false");
-    navigate(jump.dataset.jump);
-    return;
-  }
-
-  const back = event.target.closest("[data-back]");
-  if (back) navigate(back.dataset.back);
-
-  const selectHotel = event.target.closest("[data-select-hotel]");
-  if (selectHotel) {
-    state.selectedHotel = mock.hotels[Number(selectHotel.dataset.selectHotel)];
-    navigate("options");
-  }
-
-  const account = event.target.closest("[data-account]");
-  if (account) {
-    state.accountMode = account.dataset.account;
-    renderAccount();
-    document.querySelector("[data-account-form]")?.scrollIntoView({ behavior: "smooth" });
-  }
-
-  const guestButton = event.target.closest("[data-guests]");
-  if (guestButton) {
-    const panel = document.querySelector("[data-guest-panel]");
-    panel.hidden = !panel.hidden;
-    guestButton.setAttribute("aria-expanded", String(!panel.hidden));
-  }
-
-  const filterToggle = event.target.closest(".filter-toggle");
-  if (filterToggle) {
-    const panel = document.querySelector("#filters");
-    panel.classList.toggle("is-open");
-    filterToggle.setAttribute("aria-expanded", String(panel.classList.contains("is-open")));
-  }
-
-  if (event.target.closest("[data-pay]")) navigate("confirmation");
+  if (event.target.closest("[data-prototype-toggle]")) { state.prototypeMenuOpen = !state.prototypeMenuOpen; prototypeNavigator(location.hash.replace(/^#/, "") || "search"); return; }
+  if (event.target.closest("[data-prototype-route]")) state.prototypeMenuOpen = false;
+  const go = event.target.closest("[data-go]");
+  if (go) { event.preventDefault(); location.hash = go.dataset.go; }
+  if (event.target.closest("[data-guests]")) { state.guestsOpen = !state.guestsOpen; route(); }
+  const child = event.target.closest("[data-child]");
+  if (child) { state.children = Math.max(0, Math.min(4, state.children + (child.dataset.child === "up" ? 1 : -1))); route(); }
+  const select = event.target.closest("[data-select]");
+  if (select) { const [key,value] = select.dataset.select.split(":"); state[key] = value === "true" ? true : value; renderHotel(); document.querySelector("#configure")?.scrollIntoView(); }
+  const pay = event.target.closest("[data-pay]"); if (pay) { state.payment = pay.dataset.pay; renderPayment(); }
+  const quote = event.target.closest("[data-quote-state]"); if (quote) { state.quoteState = quote.dataset.quoteState; renderQuoteStates(); }
+  const menu = event.target.closest(".menu-button"); if (menu) { const nav = document.querySelector(".primary-nav"); const open = nav.classList.toggle("open"); menu.setAttribute("aria-expanded", String(open)); }
 });
-
-document.addEventListener("change", event => {
-  if (event.target.name === "flight") {
-    state.selectedFlight = mock.flightOptions[Number(event.target.value)];
-    renderOptions();
-  }
-  if (event.target.name === "room") {
-    state.selectedRoom = mock.roomOptions[Number(event.target.value)];
-    renderOptions();
-  }
-  if (event.target.name === "extra") {
-    state.selectedExtra = mock.extras[Number(event.target.value)];
-    renderOptions();
-  }
-  if (event.target.name === "payment") state.paymentType = event.target.value;
-});
-
-document.addEventListener("submit", event => {
-  event.preventDefault();
-  if (!event.target.reportValidity()) return;
-  if (event.target.matches("[data-search-form]")) navigate(state.entry === "hotel" ? "options" : "results");
-  if (event.target.matches("[data-account-form]")) navigate("travellers");
-  if (event.target.matches("[data-travellers-form]")) navigate("passport");
-  if (event.target.matches("[data-passport-form]")) navigate("payment");
-});
-
-prototypeMenuButton.addEventListener("click", () => {
-  prototypeMenu.hidden = !prototypeMenu.hidden;
-  prototypeMenuButton.setAttribute("aria-expanded", String(!prototypeMenu.hidden));
-});
-
-siteMenuButton.addEventListener("click", () => {
-  siteNavigation.classList.toggle("is-open");
-  siteMenuButton.setAttribute("aria-expanded", String(siteNavigation.classList.contains("is-open")));
-});
-
-window.addEventListener("popstate", () => {
-  state.screen = location.hash.slice(1) || "search";
-  render();
-});
-
-window.addEventListener("hashchange", () => {
-  const screen = location.hash.slice(1);
-  if (screen && screen !== state.screen) navigate(screen, { hash: false });
-});
-
-const initialScreen = location.hash.slice(1);
-if (["search", "hotel-search", "results", "options", "account", "travellers", "passport", "payment", "confirmation", "recovery"].includes(initialScreen)) state.screen = initialScreen;
-render();
+document.addEventListener("input", event => { if (event.target.matches("[data-custom]")) { state.customAmount = Number(event.target.value) || 0; document.querySelector(".payment-summary div b").textContent = money(state.customAmount); } });
+window.addEventListener("hashchange", route);
+route();

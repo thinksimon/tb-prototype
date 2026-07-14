@@ -1,6 +1,6 @@
 # Tropic Breeze responsive booking prototype
 
-A dependency-free static prototype based on the approved Figma journey and the supplied Anteeo TMS API examples.
+A dependency-free static prototype based on the approved V7 Figma journey and the supplied Anteeo TMS API examples.
 
 ## Run locally
 
@@ -31,21 +31,28 @@ No build command is required. The publish directory is the project root.
 The prototype uses URL hashes, so individual screens can be shared:
 
 - `#search`
-- `#hotel-search`
+- `#country` — TB01A country page
+- `#destination` — TB01B destination page
+- `#hotel-page` — TB01C hotel page without prior holiday search
 - `#results`
-- `#options`
+- `#hotel` — TB03 hotel page entered from search results
+- `#configure` (opens the package options within the hotel page)
 - `#account`
 - `#travellers`
+- `#review`
+- `#quote-states`
 - `#passport`
 - `#payment`
 - `#confirmation`
-- `#recovery`
+- `#pending`
 
-The dark prototype bar at the top provides direct access to every view.
+The prototype deliberately uses the client-facing Tropic Breeze shell rather than an internal screen-jump bar. Individual states can be opened with the hash routes above.
 
 ## Important limitations
 
 - All data is local mock data shaped to reflect the API examples.
+- The passport fields, requiredness, payment options, card types, fees and response states are examples of runtime-driven TMS data, not hardcoded integration rules.
+- Hotel imagery, marketing copy, facilities and recommended order represent mapped Umbraco content; results without a published mapping must be excluded in production.
 - No TMS, Umbraco, customer-account, Cardstream, or booking call is made.
 - Prices, availability, dates, references, and payment outcomes are illustrative.
 - The prototype is marked `noindex` and should still be hosted at an unguessable or access-controlled preview URL where possible.
@@ -53,4 +60,4 @@ The dark prototype bar at the top provides direct access to every view.
 
 ## Source design
 
-Figma: <https://www.figma.com/design/gyfY9rEx8mayhMwjFF4jkZ/Booking-screen-designs?node-id=63-3>
+Figma V7: <https://www.figma.com/design/gyfY9rEx8mayhMwjFF4jkZ/Booking-screen-designs?node-id=160-2>
